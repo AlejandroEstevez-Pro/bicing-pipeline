@@ -16,5 +16,6 @@ def get_spark(app_name: str = "bicing-pipeline") -> SparkSession:
         .config("spark.sql.catalog.spark_catalog",
                 "org.apache.spark.sql.delta.catalog.DeltaCatalog")
         .config("spark.driver.memory", "4g")
+        .config("spark.sql.session.timeZone", "Europe/Madrid")
     )
     return configure_spark_with_delta_pip(builder).getOrCreate()
