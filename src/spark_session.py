@@ -3,8 +3,8 @@ from delta import configure_spark_with_delta_pip
 import os
 import sys
 
-os.environ.setdefault("PYSPARK_PYTHON", sys.executable)
-os.environ.setdefault("PYSPARK_DRIVER_PYTHON", sys.executable)
+os.environ["PYSPARK_PYTHON"] = sys.executable
+os.environ["PYSPARK_DRIVER_PYTHON"] = sys.executable
 os.environ.setdefault("HADOOP_HOME", r"C:\hadoop")
 os.environ["PATH"] = r"C:\hadoop\bin;" + os.environ["PATH"]
 

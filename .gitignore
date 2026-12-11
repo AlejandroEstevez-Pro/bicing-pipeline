@@ -4,4 +4,5 @@ __pycache__/
 *.7z
 spark-warehouse/
 metastore_db/
-derby.log
+derby.logpytest_log.txt
+.pytest_cache/

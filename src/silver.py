@@ -1,6 +1,7 @@
 """Bronze -> Silver: tipos, limpieza, deduplicado y flags de calidad."""
 import sys
 
+from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
 from spark_session import get_spark
@@ -14,11 +15,8 @@ def to_bool(col: str):
     return F.upper(F.col(col)).isin("1", "TRUE")
 
 
-def build_silver(month: str) -> None:
-    spark = get_spark("bicing-silver")
-    bronze = spark.read.format("delta").load(BRONZE_PATH).filter(F.col("_month") == month)
-
-    # 1. Tipos y nombres claros (traffic, ttl e is_charging_station se descartan)
+def transform(bronze: DataFrame) -> DataFrame:
+    """Tipos, nombres claros, columnas derivadas y flags. No filtra nada."""
     df = bronze.select(
         F.col("station_id").cast("int").alias("station_id"),
         F.col("status"),
@@ -33,9 +31,7 @@ def build_silver(month: str) -> None:
         F.col("last_updated").cast("long").alias("snapshot_epoch"),
         F.col("_month"),
     )
-
-    # 2. Columnas derivadas y flags de calidad
-    df = (
+    return (
         df.withColumn("reported_at", F.col("reported_epoch").cast("timestamp"))
         .withColumn("snapshot_at", F.col("snapshot_epoch").cast("timestamp"))
         .withColumn("capacity", F.col("bikes_available") + F.col("docks_available"))
@@ -50,21 +46,34 @@ def build_silver(month: str) -> None:
                     F.col("bikes_available")
                     != F.col("bikes_mechanical") + F.col("bikes_ebike"))
         .drop("reported_epoch", "snapshot_epoch")
-    ).cache()
+    )
 
-    # 3. Rechazar filas imposibles (sin id o con conteos negativos)
+
+def valid_rows(df: DataFrame) -> DataFrame:
+    """Quita filas imposibles: sin id o con conteos negativos."""
     valid = F.coalesce(
         F.col("station_id").isNotNull()
         & (F.col("bikes_available") >= 0)
         & (F.col("docks_available") >= 0),
         F.lit(False),
     )
-    total = df.count()
-    df_valid = df.filter(valid)
-    rejected = total - df_valid.count()
+    return df.filter(valid)
 
-    # 4. Duplicado real = misma estación en la misma foto
-    silver = df_valid.dropDuplicates(["station_id", "snapshot_at"]).cache()
+
+def deduplicate(df: DataFrame) -> DataFrame:
+    """Duplicado real = misma estación en la misma foto."""
+    return df.dropDuplicates(["station_id", "snapshot_at"])
+
+
+def build_silver(month: str) -> None:
+    spark = get_spark("bicing-silver")
+    bronze = spark.read.format("delta").load(BRONZE_PATH).filter(F.col("_month") == month)
+
+    df = transform(bronze).cache()
+    total = df.count()
+    df_valid = valid_rows(df)
+    rejected = total - df_valid.count()
+    silver = deduplicate(df_valid).cache()
     silver_rows = silver.count()
 
     (
@@ -81,7 +90,6 @@ def build_silver(month: str) -> None:
     print(f"Silver:               {silver_rows:,}")
     print(f"  marcadas is_stale:       {silver.filter('is_stale').count():,}")
     print(f"  marcadas bikes_mismatch: {silver.filter('bikes_mismatch').count():,}")
-    silver.printSchema()
 
 
 if __name__ == "__main__":
