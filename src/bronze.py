@@ -12,7 +12,7 @@ BRONZE_PATH = "data/bronze/station_status"
 
 def load_month(month: str) -> None:
     spark = get_spark("bicing-bronze")
-    csv_path = str(RAW_DIR / month / "*.csv")
+    csv_path = str(RAW_DIR / "status" / month / "*.csv")
 
     df = spark.read.option("header", True).option("inferSchema", False).csv(csv_path)
 
